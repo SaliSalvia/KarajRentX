@@ -4,6 +4,16 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Release signing comes from environment variables (CI injects them from repository secrets):
+//   KRX_STORE_FILE, KRX_STORE_PASSWORD, KRX_KEY_ALIAS, KRX_KEY_PASSWORD
+// When any of them is missing, the release build falls back to the debug key so that
+// local builds and CI runs without secrets keep working.
+val envStoreFile: String? = System.getenv("KRX_STORE_FILE")?.takeIf { it.isNotBlank() }
+val envStorePassword: String? = System.getenv("KRX_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val envKeyAlias: String? = System.getenv("KRX_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val envKeyPassword: String? = System.getenv("KRX_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = envStoreFile != null && envStorePassword != null && envKeyAlias != null && envKeyPassword != null
+
 android {
     namespace = "ir.karajrent.x"
     compileSdk = 34
@@ -12,9 +22,23 @@ android {
         applicationId = "ir.karajrent.x"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                // All four values are guaranteed non-null by hasReleaseSigning above.
+                storeFile = file(envStoreFile!!)
+                storePassword = envStorePassword
+                keyAlias = envKeyAlias
+                keyPassword = envKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
     }
 
     buildTypes {
@@ -22,8 +46,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so CI produces an installable APK; replace with your own keystore for Play.
-            signingConfig = signingConfigs.getByName("debug")
+            // Own keystore when provided, debug key otherwise (installable, but not upgradable over a signed install).
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
