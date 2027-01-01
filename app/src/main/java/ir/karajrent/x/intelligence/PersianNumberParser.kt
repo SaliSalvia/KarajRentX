@@ -15,10 +15,10 @@ object PersianNumberParser {
 
     private val numberToken = """\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"""
     private val wordToken = "(?<![\\p{L}])(?:" + words.keys.sortedByDescending { it.length }.joinToString("|") + ")(?![\\p{L}])"
-    private val scaleToken = """میلیارد|ملیارد|میلیون|ملیون|هزار|م(?![\\p{L}])"""
+    private val scaleToken = """میلیارد|ملیارد|میلیون|ملیون|هزار|م(?![\p{L}])"""
     /** One amount = sequence of (number|words)+scale chunks joined by "و", optionally followed by a currency. */
     val amountRegex = Regex(
-        """((?:(?:$numberToken|(?:(?:$wordToken)(?:\s*و\s*(?:$wordToken))*))\s*(?:$scaleToken)?(?:\s*و\s*)?)+)\s*(تومان|تومن|ت(?![\\p{L}])|ریال)?"""
+        """((?:(?:$numberToken|(?:(?:$wordToken)(?:\s*و\s*(?:$wordToken))*))\s*(?:$scaleToken)?(?:\s*و\s*)?)+)\s*(تومان|تومن|ت(?![\p{L}])|ریال)?"""
     )
 
     data class Amount(val toman: Long, val start: Int, val end: Int, val explicitUnit: Boolean)
