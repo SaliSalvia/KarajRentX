@@ -17,6 +17,8 @@ import ir.karajrent.x.discovery.PlannedQuery
 import ir.karajrent.x.discovery.QueryPlanner
 import ir.karajrent.x.discovery.SourceDiscovery
 import ir.karajrent.x.intelligence.ImageHasher
+import ir.karajrent.x.intelligence.ListingClassifier
+import ir.karajrent.x.intelligence.PostedDateParser
 import ir.karajrent.x.intelligence.PropertyFingerprint
 import ir.karajrent.x.provider_catalog.Capability
 import ir.karajrent.x.provider_catalog.ProviderRegistry
@@ -158,7 +160,7 @@ class TripleEngineCoordinator(
                         val robots = robotsCache.getOrPut(item.domain) { runCatching { SitemapDiscovery.robots(item.domain) }.getOrDefault(SitemapDiscovery.Robots(emptyList(), emptyList())) }
                         val path = runCatching { java.net.URI(item.url).path ?: "/" }.getOrDefault("/")
                         if (!SitemapDiscovery.allowed(robots, path)) { queue.skip(item.id); return@withPermit }
-                        val ok = processPage(item.url, item.discoveredBy, item.depth, item.seedText, extractors, newCount)
+                        val ok = processPage(item.url, item.discoveredBy, item.depth, item.seedText, extractors, newCount, item.publishedHint)
                         if (ok) queue.done(item.id) else queue.failed(item.id, item.attempts >= 2)
                         val p = pages.incrementAndGet()
                         _progress.value = _progress.value.copy(pagesFetched = p, newListings = newCount.get())
@@ -177,11 +179,16 @@ class TripleEngineCoordinator(
     }
 
     private suspend fun persistRaw(runId: Long, providerId: String, pq: PlannedQuery, results: List<ir.karajrent.x.providers.core.NormalizedResult>) {
+        val maxAge = settings.value.freshDays.coerceIn(1, ir.karajrent.x.settings.SearchPreferences.MAX_AGE_DAYS)
+        val now = System.currentTimeMillis()
         val useful = results.filter { !SourceDiscovery.isBlocked(it.url) && SourceDiscovery.looksLikeListing(it.url, it.title, it.snippet) }
+            // The engine says it is older than the window → don't spend a fetch on it.
+            .filter { r -> r.publishedAt?.let { PostedDateParser.parseHint(it, now) }?.let { now - it <= maxAge * 86_400_000L } ?: true }
         db.withTransaction {
             db.scans().insertRaw(results.map { RawResultEntity(scanId = runId, providerId = providerId, engine = it.sourceEngine ?: providerId, query = pq.query,
                 shard = pq.kind.name, url = it.url, title = it.title.take(300), snippet = it.snippet.take(600), publishedAt = it.publishedAt) })
-            queue.enqueue(useful.map { Triple(it.url, SourceDiscovery.priority(it.url, it.title, it.snippet), it.title + "\n" + (it.content ?: it.snippet)) }, providerId, 0)
+            queue.enqueue(useful.map { Triple(it.url, SourceDiscovery.priority(it.url, it.title, it.snippet), it.title + "\n" + (it.content ?: it.snippet)) }, providerId, 0,
+                useful.associate { it.url to it.publishedAt })
             useful.map { PropertyFingerprint.domain(it.url) }.distinct().forEach { d ->
                 val e = db.scans().domain(d)
                 db.scans().upsertDomain((e ?: SourceDomainEntity(d)).copy(pagesSeen = (e?.pagesSeen ?: 0) + 1))
@@ -189,7 +196,8 @@ class TripleEngineCoordinator(
         }
     }
 
-    private suspend fun processPage(url: String, providerId: String, depth: Int, seed: String, extractors: List<String>, newCount: AtomicInteger): Boolean {
+    private suspend fun processPage(url: String, providerId: String, depth: Int, seed: String, extractors: List<String>, newCount: AtomicInteger,
+                                    engineDate: String? = null): Boolean {
         val prefs = settings.value
         var fetched = HttpCrawler.fetch(url)
         var parsed = fetched?.let { JsoupCrawler.parse(it) }
@@ -200,26 +208,30 @@ class TripleEngineCoordinator(
         var title = parsed?.title ?: ""
         var text = parsed?.text ?: ""
         var image = parsed?.imageUrl
+        var pageDate: String? = null
         // Provider extraction when local fetch was blocked or too thin
         if (text.length < 200) for (ex in extractors) {
             val a = providers.adapter(ex) ?: providers.keylessAdapter(ex) ?: continue
             if (!quota.canSpend(ex)) continue
             val page = runCatching { a.extract(url) }.getOrNull() ?: continue
             quota.record(ex, true, 1, 0)
-            title = page.title ?: title; text = page.text; image = image ?: page.imageUrls.firstOrNull(); break
+            title = page.title ?: title; text = page.text; image = image ?: page.imageUrls.firstOrNull(); pageDate = page.publishedAt; break
         }
         if (text.isBlank()) text = seed
         if (text.isBlank()) return false
 
         val canonical = PropertyFingerprint.canonicalUrl(parsed?.canonical ?: url)
         val hash = image?.let { ImageHasher.hashUrl(it) }
-        val listing = ingestor.build(url, canonical, title, text, image, hash)
+        val hints = (parsed?.publishedHints ?: emptyList()) + listOf(pageDate, engineDate)
+        val verdict = ingestor.classify(url, title, text)
+        val listing = if (verdict.kind == ListingClassifier.Kind.LISTING)
+            ingestor.build(url, canonical, title, text, image, hash, hints, prefs.freshDays.coerceIn(1, ir.karajrent.x.settings.SearchPreferences.MAX_AGE_DAYS)) else null
         if (listing != null) {
             val r = ingestor.save(listing, url, providerId)
             if (r.isNew) { newCount.incrementAndGet(); quota.recordUnique(providerId, 1) }
             val d = PropertyFingerprint.domain(url)
             db.scans().domain(d)?.let { db.scans().upsertDomain(it.copy(listingsFound = it.listingsFound + if (r.isNew) 1 else 0)) }
-        } else if (depth < 1) {
+        } else if (depth < 1 && verdict.kind == ListingClassifier.Kind.INDEX) {
             // Index page: discover individual ad links and next pages
             parsed?.doc?.let { doc ->
                 val links = SourceDiscovery.extractCandidateLinks(doc, url)

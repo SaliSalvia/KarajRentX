@@ -14,9 +14,9 @@ data class HostCheck(val providerId: String, val name: String, val reachable: Bo
 /** Checks TCP reachability of each provider host (helps when some services are filtered without a VPN). */
 object ConnectionDiagnostics {
     private val hosts = mapOf(
-        "exa" to "api.exa.ai", "tavily" to "api.tavily.com", "firecrawl" to "api.firecrawl.dev", "jina" to "s.jina.ai",
-        "you" to "ydc-index.io", "brave" to "api.search.brave.com", "brightdata" to "api.brightdata.com",
-        "serper" to "google.serper.dev", "langsearch" to "api.langsearch.com", "serphouse" to "api.serphouse.com",
+        "serper" to "google.serper.dev", "you" to "ydc-index.io", "tavily" to "api.tavily.com", "firecrawl" to "api.firecrawl.dev",
+        "serpapi" to "serpapi.com", "linkup" to "api.linkup.so", "valyu" to "api.valyu.ai", "apify" to "api.apify.com",
+        "searchapi" to "www.searchapi.io", "scraperapi" to "api.scraperapi.com",
     )
 
     suspend fun run(): List<HostCheck> = coroutineScope {

@@ -11,34 +11,30 @@ data class IngestResult(val listingId: Long?, val isNew: Boolean, val level: Dup
 /** Turns page text into a structured listing, resolves duplicates and stores everything in one transaction. */
 class ListingIngestor(private val db: AppDatabase) {
 
-    fun isRentalListing(text: String, terms: RentTerms, f: PropertyFeatures): Boolean {
-        val t = PersianNormalizer.normalize(text)
-        val hasRentWord = listOf("اجاره", "رهن", "ودیعه", "پیش").any { it in t }
-        val hasMoney = terms.depositToman != null || terms.rentMonthlyToman != null || terms.fullMortgageToman != null
-        val hasProperty = f.areaM2 != null || f.bedrooms != null || f.propertyType != null
-        val sale = Regex("""فروش\s*(?:آپارتمان|خانه|ملک|فوری)|قیمت\s*(?:کل|هر\s*متر)""").containsMatchIn(t) && !hasRentWord
-        return hasRentWord && (hasMoney || hasProperty) && !sale
-    }
+    fun classify(url: String, title: String, text: String) = Companion.classify(url, title, text)
+    fun build(url: String, canonical: String, title: String, text: String, imageUrl: String?, imageHash: Long?,
+              dateHints: List<String?> = emptyList(), maxAgeDays: Int = 30, now: Long = System.currentTimeMillis()) =
+        Companion.build(url, canonical, title, text, imageUrl, imageHash, dateHints, maxAgeDays, now)
 
-    fun build(url: String, canonical: String, title: String, text: String, imageUrl: String?, imageHash: Long?): ListingEntity? {
-        val terms = RentParser.parse("$title\n$text")
-        val f = PropertyFeatureParser.parse("$title\n$text")
-        if (!isRentalListing("$title $text", terms, f)) return null
-        val district = DistrictDictionary.detect("$title $text")
-        val filled = listOf(terms.depositToman, terms.rentMonthlyToman ?: terms.fullMortgageToman, f.areaM2, f.bedrooms, district, f.floor, f.buildYear).count { it != null }
-        val quality = (filled / 7.0) * 0.7 + (if ("کرج" in PersianNormalizer.normalize(text) || district != null) 0.2 else 0.0) + (if (imageUrl != null) 0.1 else 0.0)
-        return ListingEntity(
-            canonicalUrl = canonical, sourceListingId = PropertyFingerprint.sourceListingId(canonical),
-            title = PersianNormalizer.normalize(title).take(200), description = PersianNormalizer.normalize(text).take(1500),
-            district = district, propertyType = f.propertyType, areaM2 = f.areaM2, bedrooms = f.bedrooms, floor = f.floor, totalFloors = f.totalFloors,
-            buildYear = f.buildYear, depositToman = terms.depositToman, rentMonthlyToman = terms.rentMonthlyToman, fullMortgageToman = terms.fullMortgageToman,
-            negotiable = terms.negotiable, mortgageConversionTerms = terms.mortgageConversionTerms, collateralType = terms.collateralType,
-            collateralAmountToman = terms.collateralAmountToman, guaranteeNotes = terms.guaranteeNotes,
-            parking = f.parking, elevator = f.elevator, storage = f.storage, terrace = f.terrace, heating = f.heating, cooling = f.cooling, renovated = f.renovated,
-            imageUrl = imageUrl, imageHash = imageHash,
-            fingerprint = PropertyFingerprint.of(district, f.propertyType, f.areaM2, f.bedrooms, terms.depositToman, terms.rentMonthlyToman),
-            qualityScore = quality.coerceIn(0.0, 1.0),
-        )
+    /**
+     * Removes saved items that the stricter rules say are not rent ads in Karaj (news, guides, sale ads, shops, other cities).
+     * Favourites are never touched; an item only rejected for a missing price is kept, since its full text is not stored.
+     * Also fills postedAt for older rows from the text they were saved with.
+     */
+    suspend fun purgeInvalid(): Int {
+        val dao = db.listings()
+        val bad = ArrayList<Long>()
+        for (l in dao.all()) {
+            if (l.favorite) continue
+            val v = classify(l.canonicalUrl, l.title, l.description)
+            if (v.kind == ListingClassifier.Kind.INDEX || (v.kind == ListingClassifier.Kind.REJECT && v.reason != "no price")) bad += l.id
+            else if (l.postedAt == null) PostedDateParser.fromText("${l.title}\n${l.description}", l.firstSeenAt)?.let { dao.setPostedAt(l.id, it) }
+        }
+        if (bad.isEmpty()) return 0
+        db.withTransaction {
+            bad.chunked(500).forEach { ids -> dao.deleteCandidates(ids); dao.deletePrices(ids); dao.deleteSources(ids); dao.deleteListings(ids) }
+        }
+        return bad.size
     }
 
     suspend fun save(candidate: ListingEntity, url: String, providerId: String): IngestResult = db.withTransaction {
@@ -84,6 +80,7 @@ class ListingIngestor(private val db: AppDatabase) {
         fun tri(a: Tri, b: Tri) = if (b != Tri.UNKNOWN) b else a
         val merged = existing.copy(
             lastSeenAt = now, sourceCount = dao.sourceCount(existing.id),
+            postedAt = listOfNotNull(existing.postedAt, fresh.postedAt).maxOrNull(),
             depositToman = pick(existing.depositToman, fresh.depositToman), rentMonthlyToman = pick(existing.rentMonthlyToman, fresh.rentMonthlyToman),
             fullMortgageToman = pick(existing.fullMortgageToman, fresh.fullMortgageToman), areaM2 = pick(existing.areaM2, fresh.areaM2),
             bedrooms = pick(existing.bedrooms, fresh.bedrooms), district = pick(existing.district, fresh.district), floor = pick(existing.floor, fresh.floor),
@@ -106,5 +103,42 @@ class ListingIngestor(private val db: AppDatabase) {
             dao.get(c.listingA)?.let { dao.update(it.copy(sourceCount = dao.sourceCount(it.id))) }
         }
         dao.decide(candidateId, if (merge) "MERGED" else "DISTINCT")
+    }
+
+    /** Pure parsing/validation (no database), so it can be unit-tested. */
+    companion object {
+        /** LISTING = one residential rent ad in Karaj; INDEX = a list page whose links are worth crawling; REJECT = drop. */
+        fun classify(url: String, title: String, text: String): ListingClassifier.Verdict = ListingClassifier.classify(url, title, text)
+
+        fun isRentalListing(url: String, title: String, text: String): Boolean = classify(url, title, text).kind == ListingClassifier.Kind.LISTING
+
+        /**
+         * Builds a listing only for a real, recent rent ad. [dateHints] are publish dates from the search engine / page metadata.
+         * Ads with a known date older than [maxAgeDays] are refused; ads with no date are kept with postedAt = null.
+         */
+        fun build(url: String, canonical: String, title: String, text: String, imageUrl: String?, imageHash: Long?,
+                  dateHints: List<String?> = emptyList(), maxAgeDays: Int = 30, now: Long = System.currentTimeMillis()): ListingEntity? {
+            if (!isRentalListing(url, title, text)) return null
+            val postedAt = PostedDateParser.resolve(dateHints, "$title\n$text", now)
+            if (postedAt != null && now - postedAt > maxAgeDays * 86_400_000L) return null
+            val terms = RentParser.parse("$title\n$text")
+            val f = PropertyFeatureParser.parse("$title\n$text")
+            val district = DistrictDictionary.detect("$title $text")
+            val filled = listOf(terms.depositToman, terms.rentMonthlyToman ?: terms.fullMortgageToman, f.areaM2, f.bedrooms, district, f.floor, f.buildYear).count { it != null }
+            val quality = (filled / 7.0) * 0.6 + (if ("کرج" in PersianNormalizer.normalize(text) || district != null) 0.2 else 0.0) +
+                (if (imageUrl != null) 0.1 else 0.0) + (if (postedAt != null) 0.1 else 0.0)
+            return ListingEntity(
+                canonicalUrl = canonical, sourceListingId = PropertyFingerprint.sourceListingId(canonical),
+                title = PersianNormalizer.normalize(title).take(200), description = PersianNormalizer.normalize(text).take(1500),
+                district = district, propertyType = f.propertyType, areaM2 = f.areaM2, bedrooms = f.bedrooms, floor = f.floor, totalFloors = f.totalFloors,
+                buildYear = f.buildYear, depositToman = terms.depositToman, rentMonthlyToman = terms.rentMonthlyToman, fullMortgageToman = terms.fullMortgageToman,
+                negotiable = terms.negotiable, mortgageConversionTerms = terms.mortgageConversionTerms, collateralType = terms.collateralType,
+                collateralAmountToman = terms.collateralAmountToman, guaranteeNotes = terms.guaranteeNotes,
+                parking = f.parking, elevator = f.elevator, storage = f.storage, terrace = f.terrace, heating = f.heating, cooling = f.cooling, renovated = f.renovated,
+                imageUrl = imageUrl, imageHash = imageHash,
+                fingerprint = PropertyFingerprint.of(district, f.propertyType, f.areaM2, f.bedrooms, terms.depositToman, terms.rentMonthlyToman),
+                qualityScore = quality.coerceIn(0.0, 1.0), postedAt = postedAt,
+            )
+        }
     }
 }

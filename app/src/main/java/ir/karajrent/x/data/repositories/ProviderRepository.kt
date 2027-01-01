@@ -14,12 +14,16 @@ import ir.karajrent.x.security.ApiVault
 class ProviderRepository(private val dao: ProviderDao, private val vault: ApiVault, private val quota: QuotaManager) {
     val states = dao.observeAll()
 
+    /** Keys of the six retired providers (Exa, Jina, Brave, Bright Data, LangSearch, SERPHouse) are erased from the vault. */
+    fun purgeRetiredKeys() = ProviderRegistry.removedIds.forEach { vault.remove(it) }
+
     fun adapter(id: String): SearchProvider? {
+        if (!ProviderRegistry.isKnown(id)) return null
         val key = vault.get(id) ?: return null
         return ProviderFactory.create(id, key)
     }
 
-    fun keylessAdapter(id: String): SearchProvider? = if (ProviderRegistry.get(id).supportsKeylessMode) ProviderFactory.create(id, "") else null
+    fun keylessAdapter(id: String): SearchProvider? = if (ProviderRegistry.find(id)?.supportsKeylessMode == true) ProviderFactory.create(id, "") else null
 
     suspend fun testAndSave(id: String, apiKey: String): ProviderHealth {
         val key = apiKey.trim()

@@ -2,7 +2,10 @@ package ir.karajrent.x.discovery
 
 import ir.karajrent.x.intelligence.PersianNormalizer
 
-/** Karaj neighbourhoods with spelling variants. First item is the canonical name. */
+/**
+ * Neighbourhoods of the city of Karaj with spelling variants. First item is the canonical name.
+ * Separate municipalities (فردیس، کمالشهر، محمدشهر، ماهدشت) are not listed: results are for Karaj itself.
+ */
 object DistrictDictionary {
     val districts: List<List<String>> = listOf(
         listOf("عظیمیه", "عظیمه", "azimieh"),
@@ -10,7 +13,6 @@ object DistrictDictionary {
         listOf("مهرشهر", "mehrshahr"),
         listOf("جهانشهر", "جهان شهر"),
         listOf("باغستان"),
-        listOf("کمالشهر", "کمال شهر"),
         listOf("حصارک"),
         listOf("اسلام آباد", "اسلام‌آباد"),
         listOf("دهقان ویلا", "دهقانویلا"),
@@ -22,8 +24,6 @@ object DistrictDictionary {
         listOf("شهرک بنفشه", "بنفشه"),
         listOf("گلشهر", "گل شهر"),
         listOf("مصباح"),
-        listOf("محمدشهر", "محمد شهر"),
-        listOf("ماهدشت"),
         listOf("کیانمهر", "کیان مهر"),
         listOf("رسالت"),
         listOf("شهرک اوج", "اوج"),
@@ -32,7 +32,6 @@ object DistrictDictionary {
         listOf("کلاک"),
         listOf("دولت آباد"),
         listOf("شهرک جهازی ها", "جهازی"),
-        listOf("فردیس"),
         listOf("مارلیک"),
         listOf("شهرک وحدت"),
         listOf("شهرک ظفر"),
@@ -45,6 +44,19 @@ object DistrictDictionary {
         listOf("سرحدآباد"),
         listOf("بلوار ارم", "ارم"),
         listOf("شهرک شاهد", "شاهد"),
+        listOf("مهرویلا", "مهر ویلا"),
+        listOf("حسین آباد", "حسین‌آباد"),
+        listOf("شهرک بعثت", "بعثت"),
+        listOf("گلدشت"),
+        listOf("کوی کارمندان"),
+        listOf("شهرک قائمیه", "قائمیه"),
+        listOf("شهرک سهروردی"),
+        listOf("مهستان"),
+        listOf("شهرک مهندسی"),
+        listOf("بلوار موذن", "موذن"),
+        listOf("شهرک گلستان"),
+        listOf("شهرک ولیعصر"),
+        listOf("فاز ۴ مهرشهر", "فاز 4 مهرشهر"),
     )
 
     private val lookup: List<Pair<String, String>> = districts.flatMap { group ->
