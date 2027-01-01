@@ -1,0 +1,4 @@
+-keep class ir.karajrent.x.data.entities.** { *; }
+-dontwarn org.jspecify.**
+-dontwarn com.google.re2j.**
+-keepattributes *Annotation*
