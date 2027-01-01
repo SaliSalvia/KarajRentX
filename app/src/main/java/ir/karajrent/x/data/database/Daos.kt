@@ -45,16 +45,16 @@ interface ScanDao {
 @Dao
 interface ListingDao {
     @Query("""SELECT * FROM listings WHERE mergedInto IS NULL AND hidden = 0
-        AND(:maxDeposit IS NULL OR depositToman IS NULL OR depositToman <= :maxDeposit)
-        AND(:maxRent IS NULL OR rentMonthlyToman IS NULL OR rentMonthlyToman <= :maxRent)
-        AND(:minArea IS NULL OR areaM2 IS NULL OR areaM2 >= :minArea)
-        AND(:minBedrooms IS NULL OR bedrooms IS NULL OR bedrooms >= :minBedrooms)
-        AND(:district IS NULL OR district = :district)
-        AND(:fullMortgageOnly = 0 OR fullMortgageToman IS NOT NULL OR (rentMonthlyToman = 0))
-        AND(:parkingOnly = 0 OR parking = 'YES')
-        AND(:elevatorOnly = 0 OR elevator = 'YES')
-        AND(:favoritesOnly = 0 OR favorite = 1)
-        AND(:text = '' OR title LIKE '%' || :text || '%' OR description LIKE '%' || :text || '%')
+        AND (:maxDeposit IS NULL OR depositToman IS NULL OR depositToman <= :maxDeposit)
+        AND (:maxRent IS NULL OR rentMonthlyToman IS NULL OR rentMonthlyToman <= :maxRent)
+        AND (:minArea IS NULL OR areaM2 IS NULL OR areaM2 >= :minArea)
+        AND (:minBedrooms IS NULL OR bedrooms IS NULL OR bedrooms >= :minBedrooms)
+        AND (:district IS NULL OR district = :district)
+        AND (:fullMortgageOnly = 0 OR fullMortgageToman IS NOT NULL OR (rentMonthlyToman = 0))
+        AND (:parkingOnly = 0 OR parking = 'YES')
+        AND (:elevatorOnly = 0 OR elevator = 'YES')
+        AND (:favoritesOnly = 0 OR favorite = 1)
+        AND (:text = '' OR title LIKE '%' || :text || '%' OR description LIKE '%' || :text || '%')
         AND (postedAt >= :since OR (postedAt IS NULL AND :requireDate = 0))
         ORDER BY CASE WHEN :sort = 'NEW' THEN COALESCE(postedAt, firstSeenAt) END DESC,
                  CASE WHEN :sort = 'QUALITY' THEN qualityScore END DESC,

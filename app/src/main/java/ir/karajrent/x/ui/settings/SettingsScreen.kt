@@ -88,7 +88,7 @@ fun SettingsScreen(vm: MainViewModel) {
             style = MaterialTheme.typography.bodySmall)
 
         SectionTitle("پشتیبان‌گیری رمزگذاری‌شده")
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("رمز پشتیبان (حداقل ۸ نویسه)" },
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("رمز پشتیبان (حداقل ۸ نویسه)") },
             visualTransformation = PasswordVisualTransformation(), singleLine = true)
         Text("کلیدهای API هرگز داخل فایل پشتیبان قرار نمی‌گیرند.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
