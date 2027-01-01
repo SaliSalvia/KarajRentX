@@ -79,6 +79,8 @@ data class CrawlQueueEntity(
     val attempts: Int = 0,
     val priority: Int = 0,
     val seedText: String = "",
+    /** Publish date reported by the search engine for this URL, if any (raw text, parsed later). */
+    val publishedHint: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )
@@ -133,6 +135,8 @@ data class ListingEntity(
     val favorite: Boolean = false,
     val hidden: Boolean = false,
     val mergedInto: Long? = null,
+    /** When the ad itself was posted (epoch ms), not when the app found it. Null = unknown. */
+    val postedAt: Long? = null,
 )
 
 @Entity(tableName = "listing_sources", indices = [Index("listingId"), Index(value = ["url"], unique = true)])

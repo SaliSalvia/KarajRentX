@@ -45,22 +45,24 @@ interface ScanDao {
 @Dao
 interface ListingDao {
     @Query("""SELECT * FROM listings WHERE mergedInto IS NULL AND hidden = 0
-        AND (:maxDeposit IS NULL OR depositToman IS NULL OR depositToman <= :maxDeposit)
-        AND (:maxRent IS NULL OR rentMonthlyToman IS NULL OR rentMonthlyToman <= :maxRent)
-        AND (:minArea IS NULL OR areaM2 IS NULL OR areaM2 >= :minArea)
-        AND (:minBedrooms IS NULL OR bedrooms IS NULL OR bedrooms >= :minBedrooms)
-        AND (:district IS NULL OR district = :district)
-        AND (:fullMortgageOnly = 0 OR fullMortgageToman IS NOT NULL OR (rentMonthlyToman = 0))
-        AND (:parkingOnly = 0 OR parking = 'YES')
-        AND (:elevatorOnly = 0 OR elevator = 'YES')
-        AND (:favoritesOnly = 0 OR favorite = 1)
-        AND (:text = '' OR title LIKE '%' || :text || '%' OR description LIKE '%' || :text || '%')
-        ORDER BY CASE WHEN :sort = 'NEW' THEN firstSeenAt END DESC,
+        AND(:maxDeposit IS NULL OR depositToman IS NULL OR depositToman <= :maxDeposit)
+        AND(:maxRent IS NULL OR rentMonthlyToman IS NULL OR rentMonthlyToman <= :maxRent)
+        AND(:minArea IS NULL OR areaM2 IS NULL OR areaM2 >= :minArea)
+        AND(:minBedrooms IS NULL OR bedrooms IS NULL OR bedrooms >= :minBedrooms)
+        AND(:district IS NULL OR district = :district)
+        AND(:fullMortgageOnly = 0 OR fullMortgageToman IS NOT NULL OR (rentMonthlyToman = 0))
+        AND(:parkingOnly = 0 OR parking = 'YES')
+        AND(:elevatorOnly = 0 OR elevator = 'YES')
+        AND(:favoritesOnly = 0 OR favorite = 1)
+        AND(:text = '' OR title LIKE '%' || :text || '%' OR description LIKE '%' || :text || '%')
+        AND (postedAt >= :since OR (postedAt IS NULL AND :requireDate = 0))
+        ORDER BY CASE WHEN :sort = 'NEW' THEN COALESCE(postedAt, firstSeenAt) END DESC,
                  CASE WHEN :sort = 'QUALITY' THEN qualityScore END DESC,
                  CASE WHEN :sort = 'CHEAP' THEN COALESCE(depositToman, fullMortgageToman, 9223372036854775807) END ASC
         LIMIT 500""")
     fun observeFiltered(maxDeposit: Long?, maxRent: Long?, minArea: Int?, minBedrooms: Int?, district: String?, fullMortgageOnly: Boolean,
-                        parkingOnly: Boolean, elevatorOnly: Boolean, favoritesOnly: Boolean, text: String, sort: String): Flow<List<ListingEntity>>
+                        parkingOnly: Boolean, elevatorOnly: Boolean, favoritesOnly: Boolean, text: String, sort: String,
+                        since: Long, requireDate: Boolean): Flow<List<ListingEntity>>
 
     @Query("SELECT * FROM listings WHERE id = :id") fun observe(id: Long): Flow<ListingEntity?>
     @Query("SELECT * FROM listings WHERE id = :id") suspend fun get(id: Long): ListingEntity?
@@ -90,6 +92,13 @@ interface ListingDao {
     @Query("SELECT * FROM duplicate_candidates WHERE decision = 'PENDING' ORDER BY score DESC") fun observePendingDuplicates(): Flow<List<DuplicateCandidateEntity>>
     @Query("UPDATE duplicate_candidates SET decision = :d WHERE id = :id") suspend fun decide(id: Long, d: String)
     @Query("SELECT * FROM duplicate_candidates WHERE id = :id") suspend fun candidate(id: Long): DuplicateCandidateEntity?
+
+    // Clean-up of pages that the stricter classifier no longer accepts as ads.
+    @Query("DELETE FROM listing_sources WHERE listingId IN (:ids)") suspend fun deleteSources(ids: List<Long>)
+    @Query("DELETE FROM price_history WHERE listingId IN (:ids)") suspend fun deletePrices(ids: List<Long>)
+    @Query("DELETE FROM duplicate_candidates WHERE listingA IN (:ids) OR listingB IN (:ids)") suspend fun deleteCandidates(ids: List<Long>)
+    @Query("DELETE FROM listings WHERE id IN (:ids)") suspend fun deleteListings(ids: List<Long>)
+    @Query("UPDATE listings SET postedAt = :postedAt WHERE id = :id") suspend fun setPostedAt(id: Long, postedAt: Long)
 }
 
 @Dao

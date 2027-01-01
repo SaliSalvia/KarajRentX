@@ -18,7 +18,7 @@ class Converters {
     entities = [ProviderStateEntity::class, ProviderUsageEntity::class, ScanRunEntity::class, RawResultEntity::class,
         CrawlQueueEntity::class, SourceDomainEntity::class, ListingEntity::class, ListingSourceEntity::class,
         PriceHistoryEntity::class, DuplicateCandidateEntity::class, BenchmarkResultEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
