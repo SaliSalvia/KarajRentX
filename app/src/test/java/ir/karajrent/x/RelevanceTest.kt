@@ -4,6 +4,7 @@ import ir.karajrent.x.discovery.QueryPlanner
 import ir.karajrent.x.intelligence.ListingClassifier
 import ir.karajrent.x.intelligence.ListingClassifier.Kind
 import ir.karajrent.x.intelligence.PostedDateParser
+import ir.karajrent.x.intelligence.RentParser
 import ir.karajrent.x.data.repositories.ListingIngestor
 import org.junit.Assert.*
 import org.junit.Test
@@ -59,6 +60,20 @@ class RelevanceTest {
         assertNotNull(PostedDateParser.parseHint("2026-12-20T10:00:00Z", now))
         assertNotNull(PostedDateParser.parseHint("Dec 20, 2026", now))
         assertNull(PostedDateParser.fromText("آپارتمان خانه نو", now))
+    }
+
+    @Test fun pricesAreNotHijackedByAreaYearOrRoomCounts() {
+        // «اجاره آپارتمان ۸۵ متری» must not make the rent 85M; the area/room/year numbers are not money.
+        val t1 = RentParser.parse("اجاره آپارتمان ۸۵ متری در گوهردشت\nکرج، گوهردشت. ودیعه ۲۰۰ میلیون، اجاره ماهانه ۸ میلیون تومان. دو خواب، پارکینگ و آسانسور.")
+        assertEquals(200_000_000L, t1.depositToman)
+        assertEquals(8_000_000L, t1.rentMonthlyToman)
+        // A bare Jalali year right before «رهن» must not displace the written-out deposit.
+        val t2 = RentParser.parse("خانه ویلایی در بستی در کرج - 4 دی 1405\nرهن ۱۰ میلیون اجاره ۵ میلیون، ۱۰۵ متر، کرج")
+        assertEquals(10_000_000L, t2.depositToman)
+        assertEquals(5_000_000L, t2.rentMonthlyToman)
+        val t3 = RentParser.parse("اجاره آپارتمان ۸۰ متری\nکرج، عظیمیه. ودیعه ۲۰۰ میلیون، اجاره ماهانه ۸ میلیون تومان، ۸۰ متر، دو خواب")
+        assertEquals(200_000_000L, t3.depositToman)
+        assertEquals(8_000_000L, t3.rentMonthlyToman)
     }
 
     @Test fun adsOlderThan30DaysAreRefused() {

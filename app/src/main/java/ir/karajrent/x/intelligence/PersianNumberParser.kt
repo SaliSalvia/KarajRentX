@@ -15,18 +15,23 @@ object PersianNumberParser {
 
     private val numberToken = """\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"""
     private val wordToken = "(?<![\\p{L}])(?:" + words.keys.sortedByDescending { it.length }.joinToString("|") + ")(?![\\p{L}])"
-    private val scaleToken = """میلیارد|ملیارد|میلیون|ملیون|هزار|م(?![\p{L}])"""
+    private val scaleToken = """میلیارد|ملیارد|میلیون|ملیون|هزار|م(?![\\p{L}])"""
     /** One amount = sequence of (number|words)+scale chunks joined by "و", optionally followed by a currency. */
     val amountRegex = Regex(
-        """((?:(?:$numberToken|(?:(?:$wordToken)(?:\s*و\s*(?:$wordToken))*))\s*(?:$scaleToken)?(?:\s*و\s*)?)+)\s*(تومان|تومن|ت(?![\p{L}])|ریال)?"""
+        """((?:(?:$numberToken|(?:(?:$wordToken)(?:\s*و\s*(?:$wordToken))*))\s*(?:$scaleToken)?(?:\s*و\s*)?)+)\s*(تومان|تومن|ت(?![\\p{L}])|ریال)?"""
     )
 
     data class Amount(val toman: Long, val start: Int, val end: Int, val explicitUnit: Boolean)
+
+    /** A number directly followed by a measure word is a property feature or a date, never money:
+     *  «اجاره آپارتمان ۸۵ متری» must not produce an 85M amount that hijacks the rent label. */
+    private val measureWord = Regex("""^\s*(?:متری?|خوابه?|طبقه|ساله?|روز|هفته|ماه(?!\p{L})|دقیقه|ساعت|نفر)(?!\p{L})""")
 
     fun parseAll(text: String): List<Amount> {
         val t = PersianNormalizer.normalize(text)
         return amountRegex.findAll(t).mapNotNull { m ->
             val g1 = m.groups[1] ?: return@mapNotNull null
+            if (measureWord.containsMatchIn(t.substring(g1.range.last + 1))) return@mapNotNull null
             val raw = g1.value.trim().removeSuffix("و").trim()
             if (raw.isEmpty()) return@mapNotNull null
             var value = parseExpression(raw) ?: return@mapNotNull null

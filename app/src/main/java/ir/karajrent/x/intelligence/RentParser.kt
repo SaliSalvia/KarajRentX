@@ -74,18 +74,26 @@ object RentParser {
             }
             if (best >= 0) {
                 val prev = labelValue[best]
-                if (prev == null || dist(a, labels[best]) < dist(prev, labels[best])) labelValue[best] = a
+                val da = dist(a, labels[best])
+                val dp = if (prev == null) Int.MAX_VALUE else dist(prev, labels[best])
+                // An equal-distance tie goes to the amount with an explicit unit: a bare year
+                // («۱۴۰۵» right before «رهن») must never displace «رهن ۱۰ میلیون».
+                if (da < dp || (da == dp && a.explicitUnit && !(prev?.explicitUnit ?: false))) labelValue[best] = a
             }
         }
 
+        // First match wins per label, but across labels of the same kind an amount with an explicit
+        // unit upgrades over a bare number, so a title like «اجاره آپارتمان ۸۵ متری … اجاره ماهانه ۸ میلیون»
+        // keeps 8M as the rent even if the earlier generic «اجاره» label had picked up a bare number.
         var full: Long? = null; var dep: Long? = null; var rentM: Long? = null
+        var fullA: PersianNumberParser.Amount? = null; var depA: PersianNumberParser.Amount? = null; var rentA: PersianNumberParser.Amount? = null
         labels.forEachIndexed { li, l ->
             val a = labelValue[li] ?: return@forEachIndexed
             val v = PersianNumberParser.interpretBare(a)
             when (l.kind) {
-                Kind.FULL -> if (full == null) full = v
-                Kind.DEPOSIT -> if (dep == null && v != full) dep = v
-                Kind.RENT -> if (rentM == null) rentM = v
+                Kind.FULL -> if (fullA == null || (!fullA!!.explicitUnit && a.explicitUnit)) { fullA = a; full = v }
+                Kind.DEPOSIT -> if ((depA == null || (!depA!!.explicitUnit && a.explicitUnit)) && v != full) { depA = a; dep = v }
+                Kind.RENT -> if (rentA == null || (!rentA!!.explicitUnit && a.explicitUnit)) { rentA = a; rentM = v }
             }
         }
 
