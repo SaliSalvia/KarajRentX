@@ -66,7 +66,7 @@ fun ListingCard(l: ListingEntity, onClick: () -> Unit) {
             Text(listOfNotNull(l.district, l.propertyType, l.areaM2?.let { Fa.num(it) + " متر" }, l.bedrooms?.let { Fa.num(it) + " خواب" },
                 l.floor?.let { "طبقه " + Fa.num(it) }).joinToString(" · ").ifEmpty { "جزئیات نامشخص" }, style = MaterialTheme.typography.bodySmall)
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${Fa.num(l.sourceCount)} منبع · ${Fa.ago(l.firstSeenAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${Fa.num(l.sourceCount)} منبع · " + (l.postedAt?.let { "انتشار ${Fa.ago(it)}" } ?: "یافته‌شده ${Fa.ago(l.firstSeenAt)}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (l.negotiable == ir.karajrent.x.data.entities.Tri.YES) Text("قابل تبدیل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
         }

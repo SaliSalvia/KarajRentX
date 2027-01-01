@@ -65,13 +65,6 @@ fun ApiManagerScreen(vm: MainViewModel, openKey: (String) -> Unit) {
                 }
             }
         }
-        item { SectionTitle("حالت‌های بدون کلید") }
-        item {
-            Card { Column(Modifier.padding(8.dp)) {
-                ListItem(headlineContent = { Text("Jina Reader بدون کلید") }, supportingContent = { Text("خواندن صفحاتی که مستقیم باز نمی‌شوند؛ با محدودیت سرعت") },
-                    trailingContent = { Switch(prefs.jinaKeylessReader, { v -> vm.updatePrefs { it.copy(jinaKeylessReader = v) } }) })
-            } }
-        }
         item { SectionTitle("عیب‌یابی اتصال") }
         item {
             OutlinedButton(onClick = { vm.runDiagnostics() }) { Icon(Icons.Default.NetworkCheck, null); Spacer(Modifier.width(6.dp)); Text("بررسی دسترسی به سرویس‌ها") }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,8 +66,12 @@ fun SettingsScreen(vm: MainViewModel) {
         Text("جست‌وجو برای هر موتور در هر اسکن: ${Fa.num(p.maxQueriesPerEngine)}", style = MaterialTheme.typography.bodySmall)
         Slider(p.maxPagesPerScan.toFloat(), { v -> vm.updatePrefs { it.copy(maxPagesPerScan = v.toInt()) } }, valueRange = 20f..400f)
         Text("حداکثر صفحه دریافتی در هر اسکن: ${Fa.num(p.maxPagesPerScan)}", style = MaterialTheme.typography.bodySmall)
-        Slider(p.freshDays.toFloat(), { v -> vm.updatePrefs { it.copy(freshDays = v.toInt()) } }, valueRange = 1f..90f)
-        Text("تازگی نتایج: ${Fa.num(p.freshDays)} روز اخیر", style = MaterialTheme.typography.bodySmall)
+        Slider(p.freshDays.toFloat(), { v -> vm.updatePrefs { it.copy(freshDays = v.toInt()) } }, valueRange = 1f..30f)
+        Text("فقط آگهی‌های ${Fa.num(p.freshDays)} روز اخیر (حداکثر ۳۰ روز)", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("پنهان کردن آگهی‌های بدون تاریخ انتشار", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(p.requireDate, { v -> vm.updatePrefs { it.copy(requireDate = v) } })
+        }
         Text("اسکن خودکار", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0 to "خاموش", 3 to "هر ۳ ساعت", 6 to "هر ۶ ساعت", 12 to "هر ۱۲ ساعت", 24 to "روزانه").forEach { (h, l) ->
@@ -83,7 +88,7 @@ fun SettingsScreen(vm: MainViewModel) {
             style = MaterialTheme.typography.bodySmall)
 
         SectionTitle("پشتیبان‌گیری رمزگذاری‌شده")
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("رمز پشتیبان (حداقل ۸ نویسه)") },
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("رمز پشتیبان (حداقل ۸ نویسه)" },
             visualTransformation = PasswordVisualTransformation(), singleLine = true)
         Text("کلیدهای API هرگز داخل فایل پشتیبان قرار نمی‌گیرند.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {

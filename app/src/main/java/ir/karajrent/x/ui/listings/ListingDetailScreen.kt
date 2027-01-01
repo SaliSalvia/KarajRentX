@@ -37,7 +37,7 @@ fun ListingDetailScreen(vm: MainViewModel, id: Long, onBack: () -> Unit) {
         val x = l ?: return@Scaffold
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text(x.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("اولین مشاهده ${Fa.ago(x.firstSeenAt)} · آخرین مشاهده ${Fa.ago(x.lastSeenAt)}", style = MaterialTheme.typography.bodySmall)
+            Text((x.postedAt?.let { "انتشار آگهی ${Fa.ago(it)} · " } ?: "تاریخ انتشار نامشخص · ") + "اولین مشاهده ${Fa.ago(x.firstSeenAt)} · آخرین مشاهده ${Fa.ago(x.lastSeenAt)}", style = MaterialTheme.typography.bodySmall)
             SectionTitle("اطلاعات مالی")
             Field("ودیعه / پول پیش", Fa.toman(x.depositToman)); Field("اجاره ماهانه", Fa.toman(x.rentMonthlyToman)); Field("رهن کامل", Fa.toman(x.fullMortgageToman))
             Field("قابل تبدیل", Fa.tri(x.negotiable)); x.mortgageConversionTerms?.let { Field("شرایط تبدیل", it) }

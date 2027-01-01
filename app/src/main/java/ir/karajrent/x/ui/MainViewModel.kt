@@ -49,8 +49,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _filter = MutableStateFlow(ListingFilter())
     val filter: StateFlow<ListingFilter> = _filter
-    val listings = _filter.flatMapLatest { f ->
-        c.db.listings().observeFiltered(f.maxDeposit, f.maxRent, f.minArea, f.minBedrooms, f.district, f.fullMortgageOnly, f.parkingOnly, f.elevatorOnly, f.favoritesOnly, f.text.trim(), f.sort)
+    /** Only ads posted within the freshness window (max 30 days) are shown; older ones drop off automatically. */
+    val listings = combine(_filter, prefs) { f, p -> f to p }.flatMapLatest { (f, p) ->
+        val since = System.currentTimeMillis() - p.freshDays.coerceIn(1, SearchPreferences.MAX_AGE_DAYS) * 86_400_000L
+        c.db.listings().observeFiltered(f.maxDeposit, f.maxRent, f.minArea, f.minBedrooms, f.district, f.fullMortgageOnly, f.parkingOnly, f.elevatorOnly, f.favoritesOnly, f.text.trim(), f.sort,
+            since, p.requireDate)
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun setFilter(f: ListingFilter) { _filter.value = f }
@@ -78,7 +81,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         c.settings.update(block)
         val after = prefs.value
         if (before.autoScanHours != after.autoScanHours || before.wifiOnly != after.wifiOnly) ScanWorker.schedule(getApplication(), after.autoScanHours, after.wifiOnly)
-        if (before.jinaKeylessReader != after.jinaKeylessReader) viewModelScope.launch { c.providers.enableKeyless("jina", after.jinaKeylessReader) }
     }
 
     fun scanNow() { ScanWorker.runNow(getApplication(), prefs.value.wifiOnly) }
