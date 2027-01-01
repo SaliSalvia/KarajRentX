@@ -6,7 +6,10 @@ import org.json.JSONObject
 
 class YouProvider(apiKey: String) : BaseProvider(ProviderRegistry.get("you"), apiKey) {
     override suspend fun doSearch(request: NormalizedSearchRequest): List<NormalizedResult> {
-        val q = mutableMapOf("query" to request.query, "count" to request.maxResults.toString(), "country" to request.country.uppercase(), "language" to request.language)
+        // Keep the request minimal: "country"/"language" are closed enums and "IR"/"fa" are not
+        // documented members — sending them can trigger a 422. The Persian query text already
+        // determines the locale of the results.
+        val q = mutableMapOf("query" to request.query, "count" to request.maxResults.toString())
         request.freshDays?.let { q["freshness"] = if (it <= 7) "week" else "month" }
         val json = JSONObject(ProviderHttp.get("https://ydc-index.io/v1/search", mapOf("X-API-Key" to apiKey), q))
         // Current schema: results.web[] / results.news[]; legacy schema: hits[]

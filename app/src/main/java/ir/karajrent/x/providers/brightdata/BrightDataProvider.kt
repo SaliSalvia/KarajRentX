@@ -36,7 +36,14 @@ class BrightDataProvider(apiKey: String) : BaseProvider(ProviderRegistry.get("br
         }
         val body = JSONObject().put("zone", resolveZone()).put("url", target).put("format", "raw")
         val json = JSONObject(ProviderHttp.postJson("https://api.brightdata.com/request", headers, body))
-        return json.arr("organic").objects().map {
+        // Each SERP engine wraps results differently (google: organic[], bing: web[], …).
+        val rows = json.arr("organic")?.objects()
+            ?: json.arr("web", "results")?.objects()
+            ?: json.arr("web")?.objects()
+            ?: json.arr("results", "web")?.objects()
+            ?: json.arr("results")?.objects()
+            ?: emptyList()
+        return rows.map {
             NormalizedResult(it.str("link", "url") ?: "", it.str("title") ?: "", it.str("description", "snippet") ?: "", sourceEngine = "brightdata:$engine")
         }
     }

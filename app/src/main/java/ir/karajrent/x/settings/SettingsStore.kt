@@ -21,7 +21,6 @@ data class SearchPreferences(
     val wifiOnly: Boolean = false,
     val useWebView: Boolean = true,
     val jinaKeylessReader: Boolean = false,
-    val firecrawlKeyless: Boolean = false,
     val controlRatio: Double = 0.15,
     val onboarded: Boolean = false,
 )
@@ -39,7 +38,7 @@ class SettingsStore(context: Context) {
         lng("dep"), lng("rent"), lng("full"), int("area"), int("beds"),
         p.getString("districts", "")!!.split("|").filter { it.isNotBlank() },
         p.getInt("fresh", 30), p.getInt("qpe", 25), p.getInt("pages", 120), p.getInt("cap", 300), p.getInt("auto", 0),
-        p.getBoolean("wifi", false), p.getBoolean("webview", true), p.getBoolean("jinaKeyless", false), p.getBoolean("fcKeyless", false),
+        p.getBoolean("wifi", false), p.getBoolean("webview", true), p.getBoolean("jinaKeyless", false),
         p.getFloat("control", 0.15f).toDouble(), p.getBoolean("onboarded", false),
     )
 
@@ -53,7 +52,7 @@ class SettingsStore(context: Context) {
             putString("districts", n.districts.joinToString("|"))
             putInt("fresh", n.freshDays); putInt("qpe", n.maxQueriesPerEngine); putInt("pages", n.maxPagesPerScan); putInt("cap", n.monthlyRequestCap)
             putInt("auto", n.autoScanHours); putBoolean("wifi", n.wifiOnly); putBoolean("webview", n.useWebView)
-            putBoolean("jinaKeyless", n.jinaKeylessReader); putBoolean("fcKeyless", n.firecrawlKeyless)
+            putBoolean("jinaKeyless", n.jinaKeylessReader)
             putFloat("control", n.controlRatio.toFloat()); putBoolean("onboarded", n.onboarded)
         }.apply()
         _flow.value = n

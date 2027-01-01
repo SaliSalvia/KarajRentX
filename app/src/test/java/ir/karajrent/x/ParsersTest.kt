@@ -35,6 +35,29 @@ class ParsersTest {
         assertEquals(Tri.UNKNOWN, RentParser.parse("ودیعه ۱۰۰ میلیون").negotiable)
     }
 
+    @Test fun rentTermsNearestLabelRegression() {
+        // Old association logic handed 250 to «اجاره» and relied on a <50M swap; rent >= 50M stayed swapped.
+        val t = RentParser.parse("ودیعه ۲۵۰ میلیون اجاره ماهانه ۶۰ میلیون کرج")
+        assertEquals(250_000_000L, t.depositToman)
+        assertEquals(60_000_000L, t.rentMonthlyToman)
+        // An area number must never be hijacked by a nearby money label with no amount of its own.
+        val n = RentParser.parse("آپارتمان ۸۵ متری، ودیعه توافقی، اجاره ۵ میلیون")
+        assertNull(n.depositToman)
+        assertEquals(5_000_000L, n.rentMonthlyToman)
+    }
+
+    @Test fun robotsWildcardRules() {
+        val r = ir.karajrent.x.crawler.SitemapDiscovery.Robots(listOf("/my-divar/*", "/new", "/s/*/*?*q=*", "/adminbot"), emptyList())
+        val allowed = { p: String -> ir.karajrent.x.crawler.SitemapDiscovery.allowed(r, p) }
+        assertTrue(allowed("/v/abc/GXf2"))                       // ad pages are crawlable
+        assertFalse(allowed("/my-divar/messages"))
+        assertFalse(allowed("/new"))                              // prefix rule also blocks longer paths
+        assertFalse(allowed("/newpost"))
+        assertFalse(allowed("/s/tehran/rent/apartment?q=rahn"))
+        assertTrue(allowed("/s/tehran/rent/apartment"))
+        assertTrue(allowed("/about"))
+    }
+
     @Test fun features() {
         val f = PropertyFeatureParser.parse("آپارتمان ۹۰ متری دو خوابه طبقه سوم از ۵ طبقه، پارکینگ دارد، بدون آسانسور، انباری، پکیج و کولر آبی، سال ساخت ۱۳۹۸")
         assertEquals(90, f.areaM2); assertEquals(2, f.bedrooms); assertEquals(3, f.floor); assertEquals(5, f.totalFloors); assertEquals(1398, f.buildYear)

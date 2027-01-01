@@ -12,7 +12,7 @@ class LangSearchProvider(apiKey: String) : BaseProvider(ProviderRegistry.get("la
         val json = JSONObject(ProviderHttp.postJson("https://api.langsearch.com/v1/web-search", mapOf("Authorization" to "Bearer $apiKey"), body))
         val code = json.optInt("code", 200)
         if (code == 401 || code == 403) throw ProviderException(FailureKind.AUTH, code, "auth")
-        if (code == 429) throw ProviderException(FailureKind.QUOTA, code, "quota")
+        if (code == 429) throw ProviderException(FailureKind.RATE_LIMIT, code, "rate limit")
         return json.arr("data", "webPages", "value").objects().map {
             NormalizedResult(it.str("url") ?: "", it.str("name") ?: "", it.str("snippet") ?: "", it.str("summary"), it.str("datePublished", "dateLastCrawled"))
         }

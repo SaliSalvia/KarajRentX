@@ -21,7 +21,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase) {
     private val magic = "KRX1".toByteArray()
 
     private fun derive(password: CharArray, salt: ByteArray) =
-        SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(password, salt, 210_000, 256)).encoded, "AES")
+        SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(password, salt, 600_000, 256)).encoded, "AES")
 
     suspend fun export(uri: Uri, password: CharArray): Int {
         val listings = db.listings().all()
@@ -34,31 +34,43 @@ class BackupManager(private val context: Context, private val db: AppDatabase) {
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv)) }
         val ct = cipher.doFinal(json.toString().toByteArray())
-        context.contentResolver.openOutputStream(uri)?.use { it.write(magic); it.write(salt); it.write(iv); it.write(ct) }
+        val out = context.contentResolver.openOutputStream(uri) ?: run { password.fill('\u0000'); error("cannot open output stream") }
+        out.use { it.write(magic); it.write(salt); it.write(iv); it.write(ct) }
         password.fill('\u0000')
         return listings.size
     }
 
     suspend fun import(uri: Uri, password: CharArray): Int {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("cannot read")
-        require(bytes.copyOfRange(0, 4).contentEquals(magic)) { "not a KarajRent X backup" }
-        val salt = bytes.copyOfRange(4, 20); val iv = bytes.copyOfRange(20, 32)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv)) }
-        val json = JSONObject(String(cipher.doFinal(bytes.copyOfRange(32, bytes.size))))
-        password.fill('\u0000')
-        val idMap = HashMap<Long, Long>()
-        var imported = 0
-        val arr = json.getJSONArray("listings")
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val existing = db.listings().byCanonical(o.getString("canonicalUrl"))
-            if (existing != null) { idMap[o.getLong("id")] = existing.id; continue }
-            idMap[o.getLong("id")] = db.listings().insert(o.toListing()); imported++
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: run { password.fill('\u0000'); error("cannot read") }
+        try {
+            require(bytes.copyOfRange(0, 4).contentEquals(magic)) { "not a KarajRent X backup" }
+            val salt = bytes.copyOfRange(4, 20); val iv = bytes.copyOfRange(20, 32)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv)) }
+            val json = JSONObject(String(cipher.doFinal(bytes.copyOfRange(32, bytes.size))))
+            val idMap = HashMap<Long, Long>()
+            var imported = 0
+            val arr = json.getJSONArray("listings")
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val existing = db.listings().byCanonical(o.getString("canonicalUrl"))
+                if (existing != null) { idMap[o.getLong("id")] = existing.id; continue }
+                idMap[o.getLong("id")] = db.listings().insert(o.toListing()); imported++
+            }
+            val src = json.getJSONArray("sources")
+            for (i in 0 until src.length()) { val o = src.getJSONObject(i); val lid = idMap[o.getLong("listingId")] ?: continue
+                db.listings().insertSource(ListingSourceEntity(listingId = lid, url = o.getString("url"), domain = o.getString("domain"), providerId = o.getString("providerId"), foundAt = o.getLong("foundAt"))) }
+            // Price history was exported since v1.0.0; restore it too (old backups without it still import).
+            if (json.has("prices")) {
+                val pr = json.getJSONArray("prices")
+                for (i in 0 until pr.length()) { val o = pr.getJSONObject(i); val lid = idMap[o.getLong("listingId")] ?: continue
+                    db.listings().insertPrice(PriceHistoryEntity(listingId = lid,
+                        depositToman = o.l("deposit"), rentMonthlyToman = o.l("rent"), fullMortgageToman = o.l("full"),
+                        observedAt = o.optLong("at", System.currentTimeMillis()))) }
+            }
+            return imported
+        } finally {
+            password.fill('\u0000')
         }
-        val src = json.getJSONArray("sources")
-        for (i in 0 until src.length()) { val o = src.getJSONObject(i); val lid = idMap[o.getLong("listingId")] ?: continue
-            db.listings().insertSource(ListingSourceEntity(listingId = lid, url = o.getString("url"), domain = o.getString("domain"), providerId = o.getString("providerId"), foundAt = o.getLong("foundAt"))) }
-        return imported
     }
 
     private fun Long?.j(): Any = this ?: JSONObject.NULL

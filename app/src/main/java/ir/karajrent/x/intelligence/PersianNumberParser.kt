@@ -11,7 +11,7 @@ object PersianNumberParser {
         "بیست" to 20L, "سی" to 30L, "چهل" to 40L, "پنجاه" to 50L, "شصت" to 60L, "هفتاد" to 70L, "هشتاد" to 80L, "نود" to 90L,
         "صد" to 100L, "یکصد" to 100L, "دویست" to 200L, "سیصد" to 300L, "چهارصد" to 400L, "پانصد" to 500L, "ششصد" to 600L, "هفتصد" to 700L, "هشتصد" to 800L, "نهصد" to 900L,
     )
-    private val scales = mapOf("هزار" to 1_000L, "میلیون" to 1_000_000L, "ملیون" to 1_000_000L, "م" to 1_000_000L, "میلیارد" to 1_000_000_000L, "ملیارد" to 1_000_000_000L, "میلیارد" to 1_000_000_000L)
+    private val scales = mapOf("هزار" to 1_000L, "میلیون" to 1_000_000L, "ملیون" to 1_000_000L, "م" to 1_000_000L, "میلیارد" to 1_000_000_000L, "ملیارد" to 1_000_000_000L)
 
     private val numberToken = """\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"""
     private val wordToken = "(?<![\\p{L}])(?:" + words.keys.sortedByDescending { it.length }.joinToString("|") + ")(?![\\p{L}])"
@@ -26,14 +26,21 @@ object PersianNumberParser {
     fun parseAll(text: String): List<Amount> {
         val t = PersianNormalizer.normalize(text)
         return amountRegex.findAll(t).mapNotNull { m ->
-            val raw = m.groupValues[1].trim().removeSuffix("و").trim()
+            val g1 = m.groups[1] ?: return@mapNotNull null
+            val raw = g1.value.trim().removeSuffix("و").trim()
             if (raw.isEmpty()) return@mapNotNull null
             var value = parseExpression(raw) ?: return@mapNotNull null
             val currency = m.groupValues[2]
             val hasScale = Regex(scaleToken).containsMatchIn(raw)
             if (currency == "ریال") value /= 10
             if (value <= 0) return@mapNotNull null
-            Amount(value, m.range.first, m.range.last + 1, hasScale || currency.isNotEmpty())
+            // Span = the numeric expression only. Both the overall match (whitespace before the
+            // currency group) and group 1 itself (the \s* before an absent scale) may swallow a
+            // trailing space, which would fake a zero gap to the next label and hijack the amount
+            // ("ودیعه ۲۵۰ میلیون اجاره ۶۰" / "رهن ۱۵۰ اجاره ۷" -> values swapped).
+            var end = g1.range.last + 1
+            while (end > g1.range.first && t[end - 1].isWhitespace()) end--
+            Amount(value, g1.range.first, end, hasScale || currency.isNotEmpty())
         }.toList()
     }
 

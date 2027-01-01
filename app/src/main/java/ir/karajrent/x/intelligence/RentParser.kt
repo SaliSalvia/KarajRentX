@@ -13,7 +13,16 @@ data class RentTerms(
     val guaranteeNotes: String? = null,
 )
 
-/** Separates deposit, monthly rent, full mortgage, convertibility and collateral, keeping unknowns unknown. */
+/**
+ * Separates deposit, monthly rent, full mortgage, convertibility and collateral, keeping unknowns unknown.
+ *
+ * Amount association uses the "nearest label" rule: an amount belongs to the label closest to it
+ * (a small gap after a label wins over a small gap before the next label), so both common ad styles
+ * parse directly:
+ *   "ودیعه ۲۰۰ میلیون، اجاره ۸ میلیون"  -> deposit=200M, rent=8M   (amount after label)
+ *   "۳۰۰ میلیون رهن و ۵ میلیون اجاره"    -> deposit=300M, rent=5M   (amount before label)
+ * and numbers that belong to neither (e.g. "۸۵ متری") are never hijacked by a nearby money label.
+ */
 object RentParser {
     private val fullMortgage = Regex("""رهن\s*(?:کامل|کلی|کل|فقط)|فقط\s*رهن|رهن\s*بدون\s*اجاره""")
     private val deposit = Regex("""ودیعه|پول\s*پیش|پیش\s*پرداخت|(?<!اجاره\s)رهن(?!\s*(?:کامل|کلی|کل|فقط))|ودیع""")
@@ -23,26 +32,68 @@ object RentParser {
     private val notConvertible = Regex("""غیر\s*قابل\s*تبدیل|تبدیل\s*(?:نمی\s*شود|نمیشه|ندارد)""")
     private val collateral = Regex("""(سفته|چک\s*(?:ضمانت)?|وثیقه|ضامن|ضمانت\s*نامه|سند\s*(?:ملکی)?)""")
 
+    private const val AFTER_WINDOW = 45   // "ودیعه ۲۰۰ میلیون" — the amount may sit up to 45 chars after the label
+    private const val BEFORE_WINDOW = 3   // "۳۰۰ میلیون رهن" — the amount sits immediately before the label
+
+    private enum class Kind { FULL, DEPOSIT, RENT }
+    private data class LabelHit(val kind: Kind, val start: Int, val end: Int)
+
     fun parse(rawText: String): RentTerms {
         val text = PersianNormalizer.normalize(rawText)
         val amounts = PersianNumberParser.parseAll(text)
-        // Amount written right before a label ("۳۰۰ میلیون رهن") belongs to that label and is not available to the previous label.
-        val labelStarts = (fullMortgage.findAll(text) + deposit.findAll(text) + rent.findAll(text)).map { it.range.first }.toList()
-        val claimedBefore = amounts.filter { a -> labelStarts.any { it - a.end in 0..3 } }.toSet()
-        fun amountAfter(labelEnd: Int, window: Int = 45): PersianNumberParser.Amount? =
-            amounts.firstOrNull { it.start >= labelEnd && it.start - labelEnd <= window && it !in claimedBefore }
-        fun amountBefore(labelStart: Int): PersianNumberParser.Amount? = amounts.lastOrNull { labelStart - it.end in 0..3 }
-        fun forLabel(m: MatchResult) = amountBefore(m.range.first) ?: amountAfter(m.range.last + 1)
+
+        val labels = buildList {
+            fullMortgage.findAll(text).forEach { add(LabelHit(Kind.FULL, it.range.first, it.range.last + 1)) }
+            deposit.findAll(text).forEach { add(LabelHit(Kind.DEPOSIT, it.range.first, it.range.last + 1)) }
+            rent.findAll(text).forEach { add(LabelHit(Kind.RENT, it.range.first, it.range.last + 1)) }
+        }.sortedBy { it.start }
+
+        // For each amount find its nearest label; then each label keeps its closest amount.
+        val labelValue = arrayOfNulls<PersianNumberParser.Amount?>(labels.size)
+        amounts.forEach { a ->
+            var best = -1
+            var bestDist = Int.MAX_VALUE
+            var bestAfter = false
+            labels.forEachIndexed { li, l ->
+                val dAfter = a.start - l.end          // amount sits after this label
+                val dBefore = l.start - a.end         // amount sits before this label
+                val dist: Int
+                val after: Boolean
+                when {
+                    dAfter in 0..AFTER_WINDOW && dBefore in 0..BEFORE_WINDOW -> {
+                        // between two labels; prefer the one it follows ("ودیعه ۲۰۰ اجاره" -> ودیعه)
+                        after = dAfter <= dBefore; dist = if (after) dAfter else dBefore
+                    }
+                    dAfter in 0..AFTER_WINDOW -> { after = true; dist = dAfter }
+                    dBefore in 0..BEFORE_WINDOW -> { after = false; dist = dBefore }
+                    else -> return@forEachIndexed
+                }
+                if (dist < bestDist || (dist == bestDist && after && !bestAfter)) {
+                    best = li; bestDist = dist; bestAfter = after
+                }
+            }
+            if (best >= 0) {
+                val prev = labelValue[best]
+                if (prev == null || dist(a, labels[best]) < dist(prev, labels[best])) labelValue[best] = a
+            }
+        }
 
         var full: Long? = null; var dep: Long? = null; var rentM: Long? = null
-        fullMortgage.findAll(text).forEach { m -> if (full == null) forLabel(m)?.let { full = PersianNumberParser.interpretBare(it) } }
-        deposit.findAll(text).forEach { m -> if (dep == null) forLabel(m)?.let { a -> val v = PersianNumberParser.interpretBare(a); if (v != full) dep = v } }
-        rent.findAll(text).forEach { m -> if (rentM == null) forLabel(m)?.let { rentM = PersianNumberParser.interpretBare(it) } }
+        labels.forEachIndexed { li, l ->
+            val a = labelValue[li] ?: return@forEachIndexed
+            val v = PersianNumberParser.interpretBare(a)
+            when (l.kind) {
+                Kind.FULL -> if (full == null) full = v
+                Kind.DEPOSIT -> if (dep == null && v != full) dep = v
+                Kind.RENT -> if (rentM == null) rentM = v
+            }
+        }
 
         if (Regex("""اجاره\s*(?:ندارد|صفر)|بدون\s*اجاره""").containsMatchIn(text)) rentM = 0L
         if (full == null && dep != null && rentM == 0L) full = dep
 
-        // Sanity: monthly rent above deposit with explicit "رهن" is likely swapped.
+        // Sanity net: with correct association this almost never fires; a monthly rent above the
+        // deposit is still far more likely to be a mis-typed ad than a real offer.
         if (dep != null && rentM != null && rentM!! > dep!! && dep!! < 50_000_000) { val t = dep; dep = rentM; rentM = t }
 
         val negotiable = when {
@@ -52,9 +103,21 @@ object RentParser {
         }
         val convTerms = convertible.find(text)?.let { sentenceAround(text, it.range.first) }
         val coll = collateral.find(text)
-        val collAmount = coll?.let { c -> amountAfter(c.range.last + 1, 30)?.let { PersianNumberParser.interpretBare(it) } }
+        val collAmount = coll?.let { c ->
+            amounts.firstOrNull { it.start >= c.range.last && it.start - c.range.last <= 30 && !isMoneyOf(it, labels) }
+                ?.let { PersianNumberParser.interpretBare(it) }
+        }
         return RentTerms(dep, rentM, full, negotiable, convTerms, coll?.groupValues?.get(1), collAmount, coll?.let { sentenceAround(text, it.range.first) })
     }
+
+    private fun dist(a: PersianNumberParser.Amount, l: LabelHit): Int =
+        minOf(
+            if (a.start >= l.end) a.start - l.end else Int.MAX_VALUE,
+            if (l.start >= a.end) l.start - a.end else Int.MAX_VALUE,
+        )
+
+    private fun isMoneyOf(a: PersianNumberParser.Amount, labels: List<LabelHit>): Boolean =
+        labels.any { l -> (a.start - l.end in 0..AFTER_WINDOW) || (l.start - a.end in 0..BEFORE_WINDOW) }
 
     private fun sentenceAround(text: String, idx: Int): String {
         val start = text.lastIndexOfAny(charArrayOf('.', '\n', '!', '؟'), idx).let { if (it < 0) 0 else it + 1 }

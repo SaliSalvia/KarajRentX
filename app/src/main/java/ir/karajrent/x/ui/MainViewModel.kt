@@ -12,6 +12,7 @@ import ir.karajrent.x.providers.core.ProviderHealth
 import ir.karajrent.x.settings.SearchPreferences
 import ir.karajrent.x.work.ScanWorker
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -31,7 +32,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val progress = c.coordinator.progress
     val runs = c.db.scans().observeRuns().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val listingCount = c.db.listings().observeCount().stateIn(viewModelScope, SharingStarted.Lazily, 0)
-    val newToday = c.db.listings().observeNewSince(System.currentTimeMillis() - 86_400_000).stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
+    /** "New in the last 24h" with a rolling boundary: the cutoff is refreshed hourly so it
+     *  does not freeze at whatever moment the ViewModel was created. */
+    val newToday = flow {
+        while (true) { emit(System.currentTimeMillis() - 86_400_000); delay(3_600_000) }
+    }.flatMapLatest { since -> c.db.listings().observeNewSince(since) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
     val pendingQueue = c.db.scans().observePending().stateIn(viewModelScope, SharingStarted.Lazily, 0)
     val rawCount = c.db.scans().observeRawCount().stateIn(viewModelScope, SharingStarted.Lazily, 0)
     val domains = c.db.scans().observeDomains().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())

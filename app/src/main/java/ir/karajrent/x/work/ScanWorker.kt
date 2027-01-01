@@ -3,13 +3,18 @@ package ir.karajrent.x.work
 import android.content.Context
 import androidx.work.*
 import ir.karajrent.x.KarajRentApp
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /** Background scan. Progress is stored in Room, so a killed scan resumes from the persisted crawl queue. */
 class ScanWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result = runCatching {
+    override suspend fun doWork(): Result = try {
         (applicationContext as KarajRentApp).container.coordinator.scan(); Result.success()
-    }.getOrElse { if (runAttemptCount < 2) Result.retry() else Result.failure() }
+    } catch (c: CancellationException) {
+        throw c   // a cancelled worker must stay cancelled, not become a retry
+    } catch (t: Throwable) {
+        if (runAttemptCount < 2) Result.retry() else Result.failure()
+    }
 
     companion object {
         private const val PERIODIC = "karajrentx-periodic-scan"

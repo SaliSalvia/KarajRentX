@@ -35,6 +35,7 @@ class PrimaryPoolManager(private val dao: ProviderDao, private val bench: Benchm
             when {
                 p.providerId in primaryIds -> p.copy(role = "PRIMARY", slot = primaryIds.indexOf(p.providerId) + 1, qualityScore = s)
                 p.role == "DISABLED" -> p.copy(slot = null)
+                p.keyless -> p   // EXTRACT_ONLY helpers are never search engines; keep their role intact
                 else -> p.copy(role = "FALLBACK", slot = null, qualityScore = s)
             }
         }

@@ -26,6 +26,7 @@ import ir.karajrent.x.settings.SettingsStore
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
@@ -62,10 +63,24 @@ class TripleEngineCoordinator(
     val progress: StateFlow<ScanProgress> = _progress
     private val queue = CrawlQueue(db.scans())
     private val webView by lazy { WebViewCrawler(context) }
+    /** Guards against overlapping scans (manual + periodic WorkManager runs can race). */
+    private val scanMutex = Mutex()
 
     private fun event(msg: String) { _progress.value = _progress.value.copy(events = (listOf(msg) + _progress.value.events).take(40)) }
 
-    suspend fun scan(): ScanProgress = coroutineScope {
+    suspend fun scan(): ScanProgress {
+        if (!scanMutex.tryLock()) {
+            event("یک اسکن دیگر در حال اجراست؛ این درخواست نادیده گرفته شد")
+            return _progress.value
+        }
+        try {
+            return doScan()
+        } finally {
+            scanMutex.unlock()
+        }
+    }
+
+    private suspend fun doScan(): ScanProgress = coroutineScope {
         val prefs = settings.value
         val scans = db.scans()
         scans.markInterrupted()
@@ -91,14 +106,14 @@ class TripleEngineCoordinator(
                 val limiter = Semaphore(1)
                 for (pq in queries) {
                     if (!isActive) break
-                    val a = adapter ?: break
                     if (!quota.canSpend(currentId)) {
-                        event("${a.descriptor.name}: سقف مصرف انتخابی شما رسید")
+                        event("${adapter?.descriptor?.name ?: ProviderRegistry.get(currentId).name}: سقف مصرف انتخابی شما رسید")
                         val r = fallback.replacementFor(currentId, inUse, Capability.WEB_SEARCH) ?: break
                         inUse += r; replaced[currentId] = r; currentId = r; adapter = providers.adapter(r)
                         event("جایگزین: ${ProviderRegistry.get(r).name}")
-                        continue
+                        // fall through: the in-flight query is NOT dropped, it runs on the replacement
                     }
+                    val a = adapter ?: break
                     limiter.withPermit {
                         val started = System.currentTimeMillis()
                         try {
