@@ -20,10 +20,13 @@ data class SearchPreferences(
     val autoScanHours: Int = 0,
     val wifiOnly: Boolean = false,
     val useWebView: Boolean = true,
-    val jinaKeylessReader: Boolean = false,
+    /** Hide ads whose posting date could not be determined (they may be older than the window). */
+    val requireDate: Boolean = true,
     val controlRatio: Double = 0.15,
     val onboarded: Boolean = false,
-)
+) {
+    companion object { const val MAX_AGE_DAYS = 30 }
+}
 
 class SettingsStore(context: Context) {
     private val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -37,8 +40,8 @@ class SettingsStore(context: Context) {
     private fun load() = SearchPreferences(
         lng("dep"), lng("rent"), lng("full"), int("area"), int("beds"),
         p.getString("districts", "")!!.split("|").filter { it.isNotBlank() },
-        p.getInt("fresh", 30), p.getInt("qpe", 25), p.getInt("pages", 120), p.getInt("cap", 300), p.getInt("auto", 0),
-        p.getBoolean("wifi", false), p.getBoolean("webview", true), p.getBoolean("jinaKeyless", false),
+        p.getInt("fresh", 30).coerceIn(1, SearchPreferences.MAX_AGE_DAYS), p.getInt("qpe", 25), p.getInt("pages", 120), p.getInt("cap", 300), p.getInt("auto", 0),
+        p.getBoolean("wifi", false), p.getBoolean("webview", true), p.getBoolean("requireDate", true),
         p.getFloat("control", 0.15f).toDouble(), p.getBoolean("onboarded", false),
     )
 
@@ -50,9 +53,9 @@ class SettingsStore(context: Context) {
             putL("dep", n.maxDepositToman); putL("rent", n.maxRentToman); putL("full", n.fullMortgageToman)
             putI("area", n.minAreaM2); putI("beds", n.minBedrooms)
             putString("districts", n.districts.joinToString("|"))
-            putInt("fresh", n.freshDays); putInt("qpe", n.maxQueriesPerEngine); putInt("pages", n.maxPagesPerScan); putInt("cap", n.monthlyRequestCap)
+            putInt("fresh", n.freshDays.coerceIn(1, SearchPreferences.MAX_AGE_DAYS)); putInt("qpe", n.maxQueriesPerEngine); putInt("pages", n.maxPagesPerScan); putInt("cap", n.monthlyRequestCap)
             putInt("auto", n.autoScanHours); putBoolean("wifi", n.wifiOnly); putBoolean("webview", n.useWebView)
-            putBoolean("jinaKeyless", n.jinaKeylessReader)
+            putBoolean("requireDate", n.requireDate)
             putFloat("control", n.controlRatio.toFloat()); putBoolean("onboarded", n.onboarded)
         }.apply()
         _flow.value = n

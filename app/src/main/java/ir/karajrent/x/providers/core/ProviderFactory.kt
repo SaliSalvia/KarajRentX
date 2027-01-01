@@ -1,28 +1,28 @@
 package ir.karajrent.x.providers.core
 
-import ir.karajrent.x.providers.brave.BraveProvider
-import ir.karajrent.x.providers.brightdata.BrightDataProvider
-import ir.karajrent.x.providers.exa.ExaProvider
+import ir.karajrent.x.providers.apify.ApifyProvider
 import ir.karajrent.x.providers.firecrawl.FirecrawlProvider
-import ir.karajrent.x.providers.jina.JinaProvider
-import ir.karajrent.x.providers.langsearch.LangSearchProvider
+import ir.karajrent.x.providers.linkup.LinkupProvider
+import ir.karajrent.x.providers.scraperapi.ScraperApiProvider
+import ir.karajrent.x.providers.searchapi.SearchApiProvider
+import ir.karajrent.x.providers.serpapi.SerpApiProvider
 import ir.karajrent.x.providers.serper.SerperProvider
-import ir.karajrent.x.providers.serphouse.SerpHouseProvider
 import ir.karajrent.x.providers.tavily.TavilyProvider
+import ir.karajrent.x.providers.valyu.ValyuProvider
 import ir.karajrent.x.providers.you.YouProvider
 
 object ProviderFactory {
     fun create(id: String, apiKey: String): SearchProvider = when (id) {
-        "exa" -> ExaProvider(apiKey)
+        "serper" -> SerperProvider(apiKey)
+        "you" -> YouProvider(apiKey)
         "tavily" -> TavilyProvider(apiKey)
         "firecrawl" -> FirecrawlProvider(apiKey)
-        "jina" -> JinaProvider(apiKey)
-        "you" -> YouProvider(apiKey)
-        "brave" -> BraveProvider(apiKey)
-        "brightdata" -> BrightDataProvider(apiKey)
-        "serper" -> SerperProvider(apiKey)
-        "langsearch" -> LangSearchProvider(apiKey)
-        "serphouse" -> SerpHouseProvider(apiKey)
+        "serpapi" -> SerpApiProvider(apiKey)
+        "linkup" -> LinkupProvider(apiKey)
+        "valyu" -> ValyuProvider(apiKey)
+        "apify" -> ApifyProvider(apiKey)
+        "searchapi" -> SearchApiProvider(apiKey)
+        "scraperapi" -> ScraperApiProvider(apiKey)
         else -> error("Unknown provider $id")
     }
 }

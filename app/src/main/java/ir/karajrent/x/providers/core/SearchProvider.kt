@@ -41,7 +41,7 @@ data class ProviderSearchResponse(
     val creditsUsed: Double,
 )
 
-data class ExtractedPage(val url: String, val title: String?, val text: String, val imageUrls: List<String> = emptyList())
+data class ExtractedPage(val url: String, val title: String?, val text: String, val imageUrls: List<String> = emptyList(), val publishedAt: String? = null)
 
 enum class HealthStatus { HEALTHY, INVALID_KEY, QUOTA_EXHAUSTED, RATE_LIMITED, UNREACHABLE, NEEDS_SETUP, UNKNOWN }
 

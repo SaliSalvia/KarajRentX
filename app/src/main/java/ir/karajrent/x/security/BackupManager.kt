@@ -88,7 +88,7 @@ class BackupManager(private val context: Context, private val db: AppDatabase) {
         .put("conv", mortgageConversionTerms.j()).put("collType", collateralType.j()).put("collAmount", collateralAmountToman.j()).put("guarantee", guaranteeNotes.j())
         .put("parking", parking.name).put("elevator", elevator.name).put("storage", storage.name).put("terrace", terrace.name)
         .put("heating", heating.j()).put("cooling", cooling.j()).put("renovated", renovated.name).put("imageUrl", imageUrl.j()).put("imageHash", imageHash.j())
-        .put("fingerprint", fingerprint).put("quality", qualityScore).put("first", firstSeenAt).put("last", lastSeenAt).put("favorite", favorite)
+        .put("fingerprint", fingerprint).put("quality", qualityScore).put("first", firstSeenAt).put("last", lastSeenAt).put("favorite", favorite).put("posted", postedAt ?: JSONObject.NULL)
 
     private fun JSONObject.toListing() = ListingEntity(canonicalUrl = getString("canonicalUrl"), sourceListingId = s("sourceListingId"), title = getString("title"),
         description = getString("description"), district = s("district"), propertyType = s("propertyType"), areaM2 = i("areaM2"), bedrooms = i("bedrooms"),
@@ -96,5 +96,6 @@ class BackupManager(private val context: Context, private val db: AppDatabase) {
         fullMortgageToman = l("full"), negotiable = t("negotiable"), mortgageConversionTerms = s("conv"), collateralType = s("collType"),
         collateralAmountToman = l("collAmount"), guaranteeNotes = s("guarantee"), parking = t("parking"), elevator = t("elevator"), storage = t("storage"),
         terrace = t("terrace"), heating = s("heating"), cooling = s("cooling"), renovated = t("renovated"), imageUrl = s("imageUrl"), imageHash = l("imageHash"),
-        fingerprint = getString("fingerprint"), qualityScore = optDouble("quality"), firstSeenAt = getLong("first"), lastSeenAt = getLong("last"), favorite = optBoolean("favorite"))
+        fingerprint = getString("fingerprint"), qualityScore = optDouble("quality"), firstSeenAt = getLong("first"), lastSeenAt = getLong("last"), favorite = optBoolean("favorite"),
+        postedAt = if (has("posted") && !isNull("posted")) getLong("posted") else null)
 }

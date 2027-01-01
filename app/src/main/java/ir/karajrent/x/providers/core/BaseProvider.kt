@@ -12,6 +12,7 @@ abstract class BaseProvider(final override val descriptor: ProviderDescriptor, p
         val started = System.currentTimeMillis()
         val capped = request.copy(maxResults = request.maxResults.coerceIn(1, descriptor.maxResultsPerQuery))
         val results = doSearch(capped)
+            .map { it.copy(url = ProviderHttp.unwrapRedirect(it.url)) }
             .filter { it.url.startsWith("http") }
             .distinctBy { it.url }
             .map { it.copy(sourceEngine = it.sourceEngine ?: descriptor.id) }

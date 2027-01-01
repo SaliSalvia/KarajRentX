@@ -10,7 +10,7 @@ object PrivacyManager {
         else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    private val keyLike = Regex("""(?i)(sk|tvly|fc|jina|bsa|key|token|bearer)[-_ ]?[A-Za-z0-9_\-]{12,}""")
+    private val keyLike = Regex("""(?i)(sk|tvly|fc|apify_api|lk|key|token|bearer)[-_ ]?[A-Za-z0-9_\-]{12,}""")
     fun redact(text: String): String = keyLike.replace(text, "[redacted]")
 
     fun installCrashRedactor() {
